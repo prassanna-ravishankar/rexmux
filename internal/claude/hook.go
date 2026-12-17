@@ -178,3 +178,13 @@ func AdapterFromEnv(s spool.Spool) (Adapter, error) {
 	pid, _ := strconv.Atoi(os.Getenv("REXMUX_AGENT_PID"))
 	return Adapter{Spool: s, Block: block, Inbox: inbox, AgentPID: pid}, nil
 }
+
+// AdapterRunning reports whether block's adapter process is alive.
+func AdapterRunning(s spool.Spool, block string) bool {
+	data, err := os.ReadFile(s.Path(block, "adapter.pid"))
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	return err == nil && pid > 0 && alive(pid)
+}
