@@ -40,7 +40,7 @@ Usage:
   rexmux claude adapter          inbound adapter (started by the hook)
   rexmux claude settings         print Claude Code settings JSON (hook and tool permissions)
   rexmux claude mcp-config       print Claude Code MCP config JSON
-  rexmux version
+  rexmux version, --version
 `
 
 func main() {
@@ -133,7 +133,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return printJSON(stdout, map[string]any{"mcpServers": map[string]any{
 			"rexmux": map[string]any{"command": exe(), "args": []string{"mcp"}},
 		}})
-	case args[0] == "version":
+	case args[0] == "version" || args[0] == "--version" || args[0] == "-v":
 		fmt.Fprintln(stdout, version)
 		return nil
 	case args[0] == "help" || args[0] == "-h" || args[0] == "--help":
