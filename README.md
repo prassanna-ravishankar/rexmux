@@ -14,7 +14,7 @@ rexmux is agent-to-agent mail for coding agents that run in [Rex](https://www.su
 
 rexmux is an independent project. It is not affiliated with or endorsed by Superlogical or Rex.
 
-> **Status:** early prototype, one host, Claude Code only. See [DESIGN.md](DESIGN.md) for the plan of record.
+> **Status:** early prototype, one host. Claude Code sends and is woken by mail; Codex sends, waits and reads its inbox. See [DESIGN.md](DESIGN.md) for the plan of record.
 
 [![Two Claude Code agents in Rex: alpha sends beta a request and waits; beta is woken by the mail and replies.](assets/demo.gif)](assets/demo.mp4)
 
@@ -57,7 +57,7 @@ rexmux setup
 
 `setup` finds Claude Code and Codex and wires rexmux into each: the MCP server at user scope (through `claude mcp add` and `codex mcp add`), and for Claude Code a SessionStart hook and a permission rule for the rexmux tools in `~/.claude/settings.json`. It prints every change, backs up `settings.json` before editing it, leaves other hooks alone, and changes nothing when run again. `rexmux setup --dry-run` shows the changes first; `rexmux setup --remove` takes out exactly what it added. `rexmux doctor` checks the wiring and exits non-zero when something is wrong.
 
-Codex can send mail and read it with the `inbox` tool today. Waking Codex when mail arrives needs the App Server adapter, which is on the roadmap.
+For Codex, `setup` also forwards the Rex environment variables to `rexmux mcp` (`env_vars`) and approves the five tools in `config.toml`.
 
 ## Use
 
@@ -68,7 +68,17 @@ rex run --label alpha -c ~/src/project -- claude
 rex run --label beta  -c ~/src/project -- claude
 ```
 
-Each agent is told its address at startup and can `send` to `beta`, `reply` to a message id, or `send` then `wait` for the answer. Mail from another agent arrives as a `<peer-message>` block.
+Start Codex with `--no-daemon`:
+
+```sh
+rex run --label gamma -c ~/src/project -- codex --no-daemon
+```
+
+By default Codex runs MCP servers in one shared app-server daemon for all its sessions, so `rexmux mcp` cannot tell which Rex block is calling. It refuses to send in that case rather than send as the wrong agent.
+
+Codex has no inbound wake yet: it picks up replies with `wait` and other mail with `inbox`, and does not start a turn when mail arrives. Claude Code agents are woken by the inbound adapter.
+
+Each Claude Code agent is told its address at startup and can `send` to `beta`, `reply` to a message id, or `send` then `wait` for the answer. Mail from another agent arrives as a `<peer-message>` block.
 
 ## CLI
 
@@ -95,11 +105,12 @@ Proven on one host, with Claude Code 2.1.352 and Rex 1.0.1:
 - `rexmux mcp` with `peers`, `send`, `inbox`, `reply` and `wait`.
 - Claude Code inbound adapter through the native session inbox: wakes an idle agent and exits with the agent. Delivery into a busy turn is not tested yet.
 - A reply that a `wait` call holds reaches the agent once, through `wait`.
+- Codex (`--no-daemon`) and Claude Code mailing each other: Codex sends and waits, and reads Claude's mail with `inbox`.
 
 Next, from [DESIGN.md](DESIGN.md):
 
 1. Cross-host mail with `rex -S host cp` into the recipient's spool, with dedupe on message id and a check of whether `rex cp` is atomic.
-2. Codex inbound adapter through the App Server (`turn/start` while idle, `turn/steer` during a turn).
+2. Codex inbound adapter through the App Server (`turn/start` while idle, `turn/steer` during a turn), and per-call identity from `_meta.threadId` so Codex can keep its shared daemon.
 3. The human inbox: mail to `human` read by a `rexmux inbox --follow` tab, with `blocked` status via OSC 7501.
 4. Explicit agent detection through an OSC 7501 record from the hook.
 5. Event-driven agent exit detection (kqueue, pidfd) in place of the 2 second check.

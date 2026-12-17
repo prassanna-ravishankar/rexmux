@@ -25,6 +25,8 @@ type Office struct {
 	Spool spool.Spool
 	Dir   Directory
 	Self  string
+	// SelfErr, when set, is why this process cannot act as any block.
+	SelfErr error
 }
 
 // Peer is a block with a mailbox on this host.
@@ -91,6 +93,9 @@ func (o Office) Resolve(ctx context.Context, name string) (Peer, error) {
 }
 
 func (o Office) self(ctx context.Context) (Peer, error) {
+	if o.SelfErr != nil {
+		return Peer{}, o.SelfErr
+	}
 	if o.Self == "" {
 		return Peer{}, errors.New("not in a Rex block: REX_BLOCK is unset")
 	}
@@ -111,6 +116,9 @@ func (o Office) Send(ctx context.Context, to, body string) (spool.Message, error
 
 // Reply answers a message in this block's box, on the same thread.
 func (o Office) Reply(ctx context.Context, id, body string) (spool.Message, error) {
+	if o.SelfErr != nil {
+		return spool.Message{}, o.SelfErr
+	}
 	orig, err := o.Spool.Get(o.Self, id)
 	if err != nil {
 		return spool.Message{}, err
@@ -144,6 +152,9 @@ func (o Office) post(ctx context.Context, to, body, inReplyTo, thread string) (s
 // Inbox claims and returns unread mail, and the last few messages already
 // handed over.
 func (o Office) Inbox(recent int) (unread, earlier []spool.Message, err error) {
+	if o.SelfErr != nil {
+		return nil, nil, o.SelfErr
+	}
 	if earlier, err = o.Spool.Cur(o.Self); err != nil {
 		return nil, nil, err
 	}
@@ -170,6 +181,9 @@ var ErrTimeout = errors.New("no reply yet")
 // agent once, as this call's result. A reply already handed over is
 // returned too.
 func (o Office) Wait(ctx context.Context, id string, timeout time.Duration) (spool.Message, error) {
+	if o.SelfErr != nil {
+		return spool.Message{}, o.SelfErr
+	}
 	release, err := o.Spool.MarkWaiting(o.Self, id)
 	if err != nil {
 		return spool.Message{}, err

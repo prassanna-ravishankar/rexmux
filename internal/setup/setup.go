@@ -29,6 +29,7 @@ func Exec(ctx context.Context, name string, args ...string) (string, error) {
 type Env struct {
 	Exe       string    // the rexmux binary to register
 	ClaudeDir string    // Claude Code's config dir
+	CodexDir  string    // Codex's config dir; empty means CODEX_HOME, else ~/.codex
 	Out       io.Writer // where changes are reported
 	DryRun    bool
 	Run       Runner
@@ -102,7 +103,7 @@ func Install(ctx context.Context, e Env) error {
 		if err := codexInstall(ctx, e); err != nil {
 			return fmt.Errorf("codex: %w", err)
 		}
-		fmt.Fprintln(e.Out, "codex   note: Codex can send mail and read it with the inbox tool; waking Codex when mail arrives needs the App Server adapter, which is not built yet")
+		fmt.Fprintln(e.Out, "codex   note: start Codex in Rex with `codex --no-daemon`; it gets replies with wait and other mail with inbox (no inbound wake yet)")
 	}
 	if !found {
 		return errors.New("found neither claude nor codex on PATH")
