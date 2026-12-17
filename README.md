@@ -29,7 +29,7 @@ A way to put a message into an agent's turn. The only inbound path Rex offers in
 
 ## Design
 
-One binary, `t-rex`, with no daemon and no server.
+One binary, `t-rex`, with no daemon and no server of its own.
 
 ### Identity
 
@@ -65,6 +65,21 @@ MCP alone cannot wake an agent: the agent calls tools, and a server notification
 ### Status and lifecycle
 
 t-rex reads `program_status` for "working" or "blocked" and never tracks turns itself. Spawn is `rex run -c DIR --label NAME -- claude`. Kill is `rex block close`. Restart recovery comes from OSC 7577 resume records, which agents or Rex's own skill hook report.
+
+### No daemon
+
+The Rex server is the only long-running process. What a Repowire daemon does today maps as follows:
+
+| Daemon job today | In t-rex |
+| --- | --- |
+| Hold mail for an agent that is not running | The spool on disk; delivered when the agent starts |
+| Wake an agent | The inbound adapter, started by the agent's own hook and exiting with it |
+| Presence and status | `rex block ls` and `program_status` |
+| Cross-machine routing | `rex cp` to the recipient's host |
+| Spawn, kill, restart | Rex |
+| Scheduled and timed mail, chat bridges | Ordinary Rex blocks in a `system` session, so Rex restarts them (OSC 7577) and they are visible on every client, including the phone |
+
+The daemon is where Repowire's hardest bugs have lived (delivery queues, replay, restart, liveness). Removing it removes that class.
 
 ### The human
 
