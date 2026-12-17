@@ -114,3 +114,21 @@ func TestEnvelopeEscapes(t *testing.T) {
 		t.Fatalf("envelope = %s", e)
 	}
 }
+
+func TestSelfErrBlocksEveryTool(t *testing.T) {
+	a, _ := offices(t)
+	a.SelfErr = errors.New("no identity")
+	ctx := context.Background()
+	if _, err := a.Send(ctx, "beta", "x"); err == nil {
+		t.Fatal("send")
+	}
+	if _, err := a.Reply(ctx, "01X", "x"); err == nil {
+		t.Fatal("reply")
+	}
+	if _, _, err := a.Inbox(5); err == nil {
+		t.Fatal("inbox")
+	}
+	if _, err := a.Wait(ctx, "01X", time.Millisecond); err == nil {
+		t.Fatal("wait")
+	}
+}

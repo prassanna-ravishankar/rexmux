@@ -105,7 +105,11 @@ func Doctor(ctx context.Context, e Env, s spool.Spool, block string) error {
 		case m.Transport.Command != e.Exe:
 			check(fail, "codex MCP server", "registered for another binary; run rexmux setup")
 		default:
-			check(ok, "codex MCP server", "")
+			if err := codexWired(e, m); err != nil {
+				check(fail, "codex MCP server", err.Error())
+			} else {
+				check(ok, "codex MCP server", "env_vars forwarded, tools approved")
+			}
 		}
 	}
 

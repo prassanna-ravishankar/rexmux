@@ -11,10 +11,17 @@ import (
 	"time"
 )
 
-// fakeCLIs stands in for the claude and codex CLIs' MCP registries.
+// fakeCLIs stands in for the claude and codex CLIs' MCP registries. The
+// codex registry is config.toml itself, as with the real CLI.
 type fakeCLIs struct {
 	claude, codex map[string]string // name -> command
+	codexConfig   string
 	calls         []string
+}
+
+func (f *fakeCLIs) codexTOML() string {
+	data, _ := os.ReadFile(f.codexConfig)
+	return string(data)
 }
 
 func (f *fakeCLIs) run(_ context.Context, name string, args ...string) (string, error) {
@@ -30,13 +37,27 @@ func (f *fakeCLIs) run(_ context.Context, name string, args ...string) (string, 
 			return "not found", errors.New("exit 1")
 		}
 		if name == "codex" {
-			return `{"transport":{"command":"` + cmd + `","args":["mcp"]}}`, nil
+			env := "[]"
+			if strings.Contains(f.codexTOML(), `env_vars = ["REX_BLOCK", "REX_SERVER"`) {
+				env = `["REX_BLOCK","REX_SERVER"]`
+			}
+			return `{"transport":{"command":"` + cmd + `","args":["mcp"],"env_vars":` + env + `}}`, nil
 		}
 		return "rexmux:\n  Scope: User config\n  Command: " + cmd + "\n  Args: mcp\n", nil
 	case args[1] == "add":
 		reg["rexmux"] = args[len(args)-2]
+		if name == "codex" {
+			doc := f.codexTOML() + "\n[mcp_servers.rexmux]\ncommand = \"" + reg["rexmux"] + "\"\nargs = [\"mcp\"]\n"
+			_ = os.WriteFile(f.codexConfig, []byte(doc), 0o600)
+		}
 	case args[1] == "remove":
 		delete(reg, "rexmux")
+		if name == "codex" {
+			doc := f.codexTOML()
+			if i := strings.Index(doc, "\n[mcp_servers.rexmux]"); i >= 0 {
+				_ = os.WriteFile(f.codexConfig, []byte(strings.TrimRight(doc[:i], "\n")+"\n"), 0o600)
+			}
+		}
 	}
 	return "", nil
 }
@@ -86,8 +107,13 @@ const existing = `{
 
 func testEnv(t *testing.T, cli *fakeCLIs, out *bytes.Buffer) Env {
 	t.Helper()
+	codexDir := t.TempDir()
+	cli.codexConfig = filepath.Join(codexDir, "config.toml")
+	if err := os.WriteFile(cli.codexConfig, []byte("model = \"x\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	return Env{
-		Exe: "/opt/bin/rexmux", ClaudeDir: t.TempDir(), Out: out, Run: cli.run,
+		Exe: "/opt/bin/rexmux", ClaudeDir: t.TempDir(), CodexDir: codexDir, Out: out, Run: cli.run,
 		LookPath: func(string) (string, error) { return "/usr/bin/x", nil },
 		Now:      func() time.Time { return time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC) },
 	}
@@ -119,6 +145,13 @@ func TestInstallKeepsOtherHooksAndRemoveRestores(t *testing.T) {
 	if cli.claude["rexmux"] != "/opt/bin/rexmux" || cli.codex["rexmux"] != "/opt/bin/rexmux" {
 		t.Fatalf("MCP not registered: %+v %+v", cli.claude, cli.codex)
 	}
+	codex := cli.codexTOML()
+	if !strings.Contains(codex, `env_vars = ["REX_BLOCK"`) || strings.Count(codex, `approval_mode = "approve"`) != 5 {
+		t.Fatalf("codex config not patched:\n%s", codex)
+	}
+	if m, ok := codexGet(ctx, e); !ok || codexWired(e, m) != nil {
+		t.Fatalf("codex not wired: %v", codexWired(e, m))
+	}
 	backups, _ := filepath.Glob(path + ".rexmux-backup-*")
 	if len(backups) != 1 {
 		t.Fatalf("backups = %v", backups)
@@ -136,6 +169,9 @@ func TestInstallKeepsOtherHooksAndRemoveRestores(t *testing.T) {
 	if cli.mutations() != before || strings.Contains(out.String(), "added") {
 		t.Fatalf("second install changed something:\n%s", out)
 	}
+	if cli.codexTOML() != codex {
+		t.Fatal("second install rewrote codex config")
+	}
 	if again, _ := os.ReadFile(path); string(again) != got {
 		t.Fatal("second install rewrote settings")
 	}
@@ -148,6 +184,9 @@ func TestInstallKeepsOtherHooksAndRemoveRestores(t *testing.T) {
 	}
 	if len(cli.claude)+len(cli.codex) != 0 {
 		t.Fatal("MCP still registered")
+	}
+	if cli.codexTOML() != "model = \"x\"\n" {
+		t.Fatalf("codex config after remove:\n%s", cli.codexTOML())
 	}
 }
 

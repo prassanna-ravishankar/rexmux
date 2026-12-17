@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/prassanna-ravishankar/rexmux/internal/claude"
+	"github.com/prassanna-ravishankar/rexmux/internal/codex"
 	"github.com/prassanna-ravishankar/rexmux/internal/mail"
 	"github.com/prassanna-ravishankar/rexmux/internal/mcpserver"
 	"github.com/prassanna-ravishankar/rexmux/internal/rex"
@@ -85,6 +86,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 		return setup.Doctor(ctx, env, office.Spool, office.Self)
 	case args[0] == "mcp":
+		if codex.UnderSharedDaemon() {
+			office.Self, office.SelfErr = "", codex.ErrSharedDaemon
+		}
 		if office.Self != "" {
 			// Any runtime that loads the MCP server gets a mailbox, so it can
 			// send and read mail even without an inbound adapter.
