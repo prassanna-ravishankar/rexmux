@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race ./...
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  homebrew:
+    name: Update Homebrew tap
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require tap deploy key
+        env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_DEPLOY_KEY" ]; then
+            echo "::error::HOMEBREW_TAP_DEPLOY_KEY secret is missing; the release is published but the Homebrew tap was not updated." >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v6
+        with:
+          repository: prassanna-ravishankar/homebrew-repowire
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+      - name: Write formula from release checksums
+        env:
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          curl -fsSL -o checksums.txt "https://github.com/${SOURCE_REPO}/releases/download/${GITHUB_REF_NAME}/checksums.txt"
+          python3 - "$version" "$SOURCE_REPO" <<'PY'
+          import sys
+          version, repo = sys.argv[1], sys.argv[2]
+          shas = {line.split()[1]: line.split()[0] for line in open("checksums.txt") if line.strip()}
+          def target(os_, arch):
+              name = f"rexmux_{version}_{os_}_{arch}.tar.gz"
+              sha = shas.get(name) or sys.exit(f"missing checksum for {name}")
+              return (f'      url "https://github.com/{repo}/releases/download/v{version}/{name}"\n'
+                      f'      sha256 "{sha}"\n')
+          formula = f'''class Rexmux < Formula
+            desc "Agent-to-agent mail for coding agents running in Rex"
+            homepage "https://github.com/{repo}"
+            version "{version}"
+            license "MIT"
+
+            on_macos do
+              on_arm do
+          {target("darwin", "arm64")}    end
+              on_intel do
+          {target("darwin", "amd64")}    end
+            end
+
+            on_linux do
+              on_arm do
+          {target("linux", "arm64")}    end
+              on_intel do
+          {target("linux", "amd64")}    end
+            end
+
+            def install
+              bin.install "rexmux"
+            end
+
+            def caveats
+              <<~EOS
+                Wire rexmux into Claude Code and Codex with:
+                  rexmux setup
+              EOS
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{{bin}}/rexmux version")
+            end
+          end
+          '''
+          open("Formula/rexmux.rb", "w").write(formula)
+          PY
+          rm checksums.txt
+          ruby -c Formula/rexmux.rb
+          git diff --stat
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/rexmux.rb
+          git diff --cached --quiet && { echo "formula already at $version"; exit 0; }
+          git commit -m "rexmux $version"
+          git push origin HEAD:main
