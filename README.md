@@ -72,7 +72,7 @@ Proven on one host, with Claude Code 2.1.352 and Rex 1.0.1:
 
 - Maildir spool with atomic delivery, rename-as-claim and receipts.
 - `rexmux mcp` with `peers`, `send`, `inbox`, `reply` and `wait`.
-- Claude Code inbound adapter through the native session inbox: wakes an idle agent, queues on a busy one, exits with the agent.
+- Claude Code inbound adapter through the native session inbox: wakes an idle agent and exits with the agent. Delivery into a busy turn is not tested yet.
 - A reply that a `wait` call holds reaches the agent once, through `wait`.
 
 Next, from [DESIGN.md](DESIGN.md):
