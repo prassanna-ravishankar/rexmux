@@ -22,10 +22,10 @@ Two Claude Code agents in separate Rex blocks. Alpha sends and waits; beta is id
 
 ## How it works
 
-- **Spool.** `~/.rexmux/spool/<block-id>/{tmp,new,cur}`. A message is written to `tmp/` and renamed into `new/`, so delivery is atomic and survives restarts. Moving it to `cur/` is the claim, and the sender gets a receipt.
-- **Outbound.** `rexmux mcp` gives the agent five tools: `peers`, `send`, `inbox`, `reply` and `wait`.
-- **Inbound.** A SessionStart hook starts `rexmux claude adapter` for the session. It sleeps on a kernel file notification for `new/` and writes each arrival into Claude Code's authenticated per-session inbox, which starts a turn on an idle session and queues on a busy one. It exits with the agent.
-- **Peers.** Live Rex blocks (`rex ls`, `rex block ls`) that have a mailbox.
+- **Spool:** `~/.rexmux/spool/<block-id>/{tmp,new,cur}`. A message is written to `tmp/` and renamed into `new/`, so delivery is atomic and survives restarts. Moving it to `cur/` is the claim, and the sender gets a receipt.
+- **Outbound:** `rexmux mcp` gives the agent five tools: `peers`, `send`, `inbox`, `reply` and `wait`.
+- **Inbound:** A SessionStart hook starts `rexmux claude adapter` for the session. It sleeps on a kernel file notification for `new/` and writes each arrival into Claude Code's authenticated per-session inbox, which starts a turn on an idle session and queues on a busy one. It exits with the agent.
+- **Peers:** Live Rex blocks (`rex ls`, `rex block ls`) that have a mailbox.
 
 ## Install
 

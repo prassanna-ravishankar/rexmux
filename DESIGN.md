@@ -91,12 +91,12 @@ The daemon, the relay and its Cloudflare stack, the dashboard, the iOS app, the 
 
 ## What is lost or open
 
-1. **No Rex, no rexmux.** claude.ai and other remote MCP clients have no Rex block, so the relay's remote MCP has no equivalent here.
-2. **One adapter per runtime.** Waking an agent needs its harness's own input path (Claude's native session inbox, Codex App Server). Each new runtime needs an adapter; one without such a path gets mail only at the end of its turns.
-3. **Atomic cross-host writes.** Whether `rex cp` into a directory is atomic is unverified. If it is not, copy into `tmp/` and have the recipient's watcher rename complete files, which needs a completeness marker.
-4. **Agent detection.** Filtering `rex block ls` to agents relies on block labels or the program name in `process`. An OSC 7501 record from the agent's hook (app `rexmux`, id = address) would be explicit.
-5. **Ordering and duplicates.** ULIDs give per-sender order. A retried `rex cp` can deliver twice, so the recipient dedupes on `id`.
-6. **Depth of observability.** Repowire's delivery traces and the Wire view have no equivalent beyond the spool's own files and receipts.
+1. **No Rex, no rexmux:** claude.ai and other remote MCP clients have no Rex block, so the relay's remote MCP has no equivalent here.
+2. **One adapter per runtime:** Waking an agent needs its harness's own input path (Claude's native session inbox, Codex App Server). Each new runtime needs an adapter; one without such a path gets mail only at the end of its turns.
+3. **Atomic cross-host writes:** Whether `rex cp` into a directory is atomic is unverified. If it is not, copy into `tmp/` and have the recipient's watcher rename complete files, which needs a completeness marker.
+4. **Agent detection:** Filtering `rex block ls` to agents relies on block labels or the program name in `process`. An OSC 7501 record from the agent's hook (app `rexmux`, id = address) would be explicit.
+5. **Ordering and duplicates:** ULIDs give per-sender order. A retried `rex cp` can deliver twice, so the recipient dedupes on `id`.
+6. **Depth of observability:** Repowire's delivery traces and the Wire view have no equivalent beyond the spool's own files and receipts.
 
 ## Verdict
 
