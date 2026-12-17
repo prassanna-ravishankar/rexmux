@@ -53,6 +53,7 @@ A message is a JSON file named by a ULID: `id`, `from`, `to`, `thread`, `in_repl
 
 - Tools: `peers`, `send`, `inbox`, `reply`, `wait`.
 - It watches its own block's `new/` and pushes each arrival into the session as a channel notification, so an idle Claude Code agent wakes without anyone typing.
+- The watch is a kernel notification (kqueue on macOS, inotify on Linux) on one local directory, not polling: the process sleeps until a file lands. A doorbell socket per agent was considered and rejected: it adds a listener and a cross-host tunnel, and still needs the spool for agents that are offline.
 - A Stop hook checks `new/` as a fallback, for a harness that drops the push.
 - `wait(thread)` watches the spool for a file whose `in_reply_to` matches.
 
