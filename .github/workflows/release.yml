@@ -30,20 +30,19 @@ jobs:
     needs: release
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
+    env:
+      HAS_TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY != '' }}
     steps:
-      - name: Require tap deploy key
-        env:
-          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
-        run: |
-          if [ -z "$HOMEBREW_TAP_DEPLOY_KEY" ]; then
-            echo "::error::HOMEBREW_TAP_DEPLOY_KEY secret is missing; the release is published but the Homebrew tap was not updated." >&2
-            exit 1
-          fi
-      - uses: actions/checkout@v6
+      - name: Skip without a tap deploy key
+        if: env.HAS_TAP_KEY != 'true'
+        run: echo "::warning::HOMEBREW_TAP_DEPLOY_KEY is not set; the release is published but the Homebrew tap was not updated."
+      - if: env.HAS_TAP_KEY == 'true'
+        uses: actions/checkout@v6
         with:
           repository: prassanna-ravishankar/homebrew-repowire
           ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
       - name: Write formula from release checksums
+        if: env.HAS_TAP_KEY == 'true'
         env:
           SOURCE_REPO: ${{ github.repository }}
         run: |
@@ -101,6 +100,7 @@ jobs:
           ruby -c Formula/rexmux.rb
           git diff --stat
       - name: Commit and push
+        if: env.HAS_TAP_KEY == 'true'
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
