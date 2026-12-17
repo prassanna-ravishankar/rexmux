@@ -49,13 +49,14 @@ A message is a JSON file named by a ULID: `id`, `from`, `to`, `thread`, `in_repl
 
 ### Delivery into the agent
 
-`t-rex mcp` is a stdio MCP server that each agent loads. It lives exactly as long as the agent's session.
+MCP alone cannot wake an agent: the agent calls tools, and a server notification does not start a turn. So delivery has two parts per runtime.
 
-- Tools: `peers`, `send`, `inbox`, `reply`, `wait`.
-- It watches its own block's `new/` and pushes each arrival into the session as a channel notification, so an idle Claude Code agent wakes without anyone typing.
-- The watch is a kernel notification (kqueue on macOS, inotify on Linux) on one local directory, not polling: the process sleeps until a file lands. A doorbell socket per agent was considered and rejected: it adds a listener and a cross-host tunnel, and still needs the spool for agents that are offline.
-- A Stop hook checks `new/` as a fallback, for a harness that drops the push.
-- `wait(thread)` watches the spool for a file whose `in_reply_to` matches.
+- **Outbound: `t-rex mcp`,** a stdio MCP server each agent loads, with `peers`, `send`, `inbox`, `reply` and `wait`. `wait(thread)` watches the spool for a file whose `in_reply_to` matches.
+- **Inbound: a runtime adapter** that watches the block's `new/` and hands each arrival to the harness through its own input path:
+  - Claude Code (2.1.224+): a hook-side process writes into Claude's authenticated per-session native inbox, which starts a turn on an idle session and queues on a busy one. This is the path Repowire uses today. Claude Code Channels (an MCP capability) is an experimental, opt-in alternative.
+  - Codex: the App Server bridge, `turn/start` while idle and `turn/steer` during a turn.
+  - A harness with neither falls back to a Stop hook that hands over mail at the end of a turn. It cannot wake an idle agent.
+- The watch is a kernel notification (kqueue on macOS, inotify on Linux) on one local directory, not polling: the adapter sleeps until a file lands. A doorbell socket per agent was considered and rejected: it adds a listener and a cross-host tunnel, and still needs the spool for agents that are offline.
 
 ### Cross-machine
 
@@ -76,7 +77,7 @@ The daemon, the relay and its Cloudflare stack, the dashboard, the iOS app, the 
 ## What is lost or open
 
 1. **No Rex, no t-rex.** claude.ai and other remote MCP clients have no Rex block, so the relay's remote MCP has no equivalent here.
-2. **Waking agents without channel push.** Claude Code has channels. Codex and others would need their own structured input (Codex app-server) or fall back to the Stop hook, which cannot wake an idle agent.
+2. **One adapter per runtime.** Waking an agent needs its harness's own input path (Claude's native session inbox, Codex App Server). Each new runtime needs an adapter; one without such a path gets mail only at the end of its turns.
 3. **Atomic cross-host writes.** Whether `rex cp` into a directory is atomic is unverified. If it is not, copy into `tmp/` and have the recipient's watcher rename complete files, which needs a completeness marker.
 4. **Agent detection.** Filtering `rex block ls` to agents relies on block labels or the program name in `process`. An OSC 7501 record from the agent's hook (app `t-rex`, id = address) would be explicit.
 5. **Ordering and duplicates.** ULIDs give per-sender order. A retried `rex cp` can deliver twice, so the recipient dedupes on `id`.
@@ -84,8 +85,8 @@ The daemon, the relay and its Cloudflare stack, the dashboard, the iOS app, the 
 
 ## Verdict
 
-In a Rex-only world, Repowire's core shrinks to mail: a spool, an MCP server that pushes into the agent, and `rex cp` between hosts. Everything else is Rex's. The cost is losing every surface that is not a Rex block, chiefly claude.ai's remote MCP.
+In a Rex-only world, Repowire's core shrinks to mail: a spool, an outbound MCP server, a small inbound adapter per runtime, and `rex cp` between hosts. Everything else is Rex's, except the per-runtime inbound adapters, which are the part of Repowire that survives. The cost is losing every surface that is not a Rex block, chiefly claude.ai's remote MCP.
 
 ## Next step, if pursued
 
-A 1 to 2 day prototype on one host: the spool, `t-rex mcp` with the five tools and channel push, and two Claude Code agents in a throwaway Rex server mailing each other. Then cross-host through `rex cp`. The result decides between keeping Repowire's rex plug and replacing it with t-rex for Rex users.
+A 1 to 2 day prototype on one host: the spool, `t-rex mcp` with the five tools and the Claude Code inbound adapter, and two Claude Code agents in a throwaway Rex server mailing each other. Then cross-host through `rex cp`. The result decides between keeping Repowire's rex plug and replacing it with t-rex for Rex users.
