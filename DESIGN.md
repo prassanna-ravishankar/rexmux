@@ -89,6 +89,10 @@ The human is not a peer process. Mail to `human` lands in a spool read by an Inb
 
 The daemon, the relay and its Cloudflare stack, the dashboard, the iOS app, the tmux plug and container seam, delivery queue and replay, destructive proof, circles, machine identity, relay OAuth and remote MCP, and the Telegram bridge (it could return as a Rex tab running a bot). An estimate for what remains: one Go binary of 1,000 to 2,000 lines.
 
+### Installation
+
+`rexmux setup` registers the MCP server through each runtime's own CLI and adds the Claude Code SessionStart hook to `settings.json`; `rexmux setup --remove` reverses it. There is no Claude Code plugin: hooks plus MCP through `setup` are simpler, and Repowire has just retired its plugin. The long-term home for this wiring is Rex itself, since `rex skill setup` already configures agents for Rex and could install rexmux alongside it. That is a proposal for the Rex team, not something rexmux will build.
+
 ## What is lost or open
 
 1. **No Rex, no rexmux:** claude.ai and other remote MCP clients have no Rex block, so the relay's remote MCP has no equivalent here.

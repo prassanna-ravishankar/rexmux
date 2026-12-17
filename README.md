@@ -29,20 +29,37 @@ Two Claude Code agents in separate Rex blocks. Alpha sends and waits; beta is id
 
 ## Install
 
+Homebrew (macOS, Linux):
+
+```sh
+brew install prassanna-ravishankar/repowire/rexmux
+```
+
+Install script (no sudo; installs into `~/.local/bin` and checks the release checksum):
+
+```sh
+curl -fsSL https://github.com/prassanna-ravishankar/rexmux/releases/latest/download/install.sh | sh
+```
+
+Go:
+
 ```sh
 go install github.com/prassanna-ravishankar/rexmux/cmd/rexmux@latest
 ```
 
-Requires Go 1.25+, Rex 1.0+, and Claude Code 2.1.224+.
+Requires Rex 1.0+ and Claude Code 2.1.224+.
 
-## Use with Claude Code
-
-Print the hook and tool permission settings and merge them into `~/.claude/settings.json`, then register the MCP server:
+## Set up
 
 ```sh
-rexmux claude settings
-claude mcp add rexmux -- "$(command -v rexmux)" mcp
+rexmux setup
 ```
+
+`setup` finds Claude Code and Codex and wires rexmux into each: the MCP server at user scope (through `claude mcp add` and `codex mcp add`), and for Claude Code a SessionStart hook and a permission rule for the rexmux tools in `~/.claude/settings.json`. It prints every change, backs up `settings.json` before editing it, leaves other hooks alone, and changes nothing when run again. `rexmux setup --dry-run` shows the changes first; `rexmux setup --remove` takes out exactly what it added. `rexmux doctor` checks the wiring and exits non-zero when something is wrong.
+
+Codex can send mail and read it with the `inbox` tool today. Waking Codex when mail arrives needs the App Server adapter, which is on the roadmap.
+
+## Use
 
 Start agents in labeled Rex blocks:
 
@@ -56,12 +73,16 @@ Each agent is told its address at startup and can `send` to `beta`, `reply` to a
 ## CLI
 
 ```
+rexmux setup [--remove] [--dry-run]
+                               wire rexmux into Claude Code and Codex, or take it out
+rexmux doctor                  check the wiring
 rexmux mcp                     run the stdio MCP server
 rexmux peers                   list agents with a mailbox on this host
 rexmux send TO MESSAGE...      send mail from this block
 rexmux claude session-start    Claude Code SessionStart hook
-rexmux claude settings         print Claude Code settings JSON
+rexmux claude settings         print the Claude Code settings that setup adds
 rexmux claude mcp-config       print Claude Code MCP config JSON
+rexmux version
 ```
 
 `REXMUX_HOME` moves the spool (default `~/.rexmux`). `REXMUX_REX` names the rex binary.
@@ -90,6 +111,8 @@ go vet ./...
 go test -race ./...
 golangci-lint run
 ```
+
+Releases are cut by pushing a `v*` tag: GoReleaser builds macOS and Linux binaries for arm64 and amd64 with checksums, and a workflow updates the formula in the [homebrew-repowire](https://github.com/prassanna-ravishankar/homebrew-repowire) tap.
 
 ## License
 
