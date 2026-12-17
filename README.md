@@ -16,6 +16,10 @@ rexmux is an independent project. It is not affiliated with or endorsed by Super
 
 > **Status:** early prototype, one host, Claude Code only. See [DESIGN.md](DESIGN.md) for the plan of record.
 
+[![Two Claude Code agents in Rex: alpha sends beta a request and waits; beta is woken by the mail and replies.](assets/demo.gif)](assets/demo.mp4)
+
+Two Claude Code agents in separate Rex blocks. Alpha sends and waits; beta is idle until the mail starts its turn, then replies on the thread.
+
 ## How it works
 
 - **Spool.** `~/.rexmux/spool/<block-id>/{tmp,new,cur}`. A message is written to `tmp/` and renamed into `new/`, so delivery is atomic and survives restarts. Moving it to `cur/` is the claim, and the sender gets a receipt.
@@ -61,6 +65,23 @@ rexmux claude mcp-config       print Claude Code MCP config JSON
 ```
 
 `REXMUX_HOME` moves the spool (default `~/.rexmux`). `REXMUX_REX` names the rex binary.
+
+## Roadmap
+
+Proven on one host, with Claude Code 2.1.352 and Rex 1.0.1:
+
+- Maildir spool with atomic delivery, rename-as-claim and receipts.
+- `rexmux mcp` with `peers`, `send`, `inbox`, `reply` and `wait`.
+- Claude Code inbound adapter through the native session inbox: wakes an idle agent, queues on a busy one, exits with the agent.
+- A reply that a `wait` call holds reaches the agent once, through `wait`.
+
+Next, from [DESIGN.md](DESIGN.md):
+
+1. Cross-host mail with `rex -S host cp` into the recipient's spool, with dedupe on message id and a check of whether `rex cp` is atomic.
+2. Codex inbound adapter through the App Server (`turn/start` while idle, `turn/steer` during a turn).
+3. The human inbox: mail to `human` read by a `rexmux inbox --follow` tab, with `blocked` status via OSC 7501.
+4. Explicit agent detection through an OSC 7501 record from the hook.
+5. Event-driven agent exit detection (kqueue, pidfd) in place of the 2 second check.
 
 ## Development
 
