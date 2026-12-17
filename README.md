@@ -1,4 +1,4 @@
-# t-rex
+# rexmux
 
 A thought experiment: Repowire rebuilt from first principles for a world where every agent runs in Rex.
 
@@ -25,11 +25,11 @@ Repowire exists to let coding agents talk to each other and to a human, across m
 
 ## What Rex does not provide
 
-A way to put a message into an agent's turn. The only inbound path Rex offers into a running program is typing (`terminal.write`, `rex send`). Repowire rejected typing as a transport: it races the agent's own input, has no receipt, and breaks inside full-screen programs. So the one thing t-rex must do is structured mail between agents, delivered through each agent's own extension points.
+A way to put a message into an agent's turn. The only inbound path Rex offers into a running program is typing (`terminal.write`, `rex send`). Repowire rejected typing as a transport: it races the agent's own input, has no receipt, and breaks inside full-screen programs. So the one thing rexmux must do is structured mail between agents, delivered through each agent's own extension points.
 
 ## Design
 
-One binary, `t-rex`, with no daemon and no server of its own.
+One binary, `rexmux`, with no daemon and no server of its own.
 
 ### Identity
 
@@ -40,9 +40,9 @@ An agent is a Rex block. Its address is `label@host`, where the label is the blo
 Mail is files, maildir style, on the recipient's host:
 
 ```
-~/.t-rex/spool/<block-id>/tmp/   being written
-~/.t-rex/spool/<block-id>/new/   delivered, unread
-~/.t-rex/spool/<block-id>/cur/   read
+~/.rexmux/spool/<block-id>/tmp/   being written
+~/.rexmux/spool/<block-id>/new/   delivered, unread
+~/.rexmux/spool/<block-id>/cur/   read
 ```
 
 A message is a JSON file named by a ULID: `id`, `from`, `to`, `thread`, `in_reply_to`, `body`, `sent_at`. Writing to `tmp/` and renaming into `new/` makes delivery atomic. Files survive restarts of everything, so there is no delivery queue, replay or loss accounting. A read receipt is a small file written back to the sender's spool when the recipient moves a message to `cur/`.
@@ -51,7 +51,7 @@ A message is a JSON file named by a ULID: `id`, `from`, `to`, `thread`, `in_repl
 
 MCP alone cannot wake an agent: the agent calls tools, and a server notification does not start a turn. So delivery has two parts per runtime.
 
-- **Outbound: `t-rex mcp`,** a stdio MCP server each agent loads, with `peers`, `send`, `inbox`, `reply` and `wait`. `wait(thread)` watches the spool for a file whose `in_reply_to` matches.
+- **Outbound: `rexmux mcp`,** a stdio MCP server each agent loads, with `peers`, `send`, `inbox`, `reply` and `wait`. `wait(thread)` watches the spool for a file whose `in_reply_to` matches.
 - **Inbound: a runtime adapter** that watches the block's `new/` and hands each arrival to the harness through its own input path:
   - Claude Code (2.1.224+): a hook-side process writes into Claude's authenticated per-session native inbox, which starts a turn on an idle session and queues on a busy one. This is the path Repowire uses today. Claude Code Channels (an MCP capability) is an experimental, opt-in alternative.
   - Codex: the App Server bridge, `turn/start` while idle and `turn/steer` during a turn.
@@ -64,13 +64,13 @@ MCP alone cannot wake an agent: the agent calls tools, and a server notification
 
 ### Status and lifecycle
 
-t-rex reads `program_status` for "working" or "blocked" and never tracks turns itself. Spawn is `rex run -c DIR --label NAME -- claude`. Kill is `rex block close`. Restart recovery comes from OSC 7577 resume records, which agents or Rex's own skill hook report.
+rexmux reads `program_status` for "working" or "blocked" and never tracks turns itself. Spawn is `rex run -c DIR --label NAME -- claude`. Kill is `rex block close`. Restart recovery comes from OSC 7577 resume records, which agents or Rex's own skill hook report.
 
 ### No daemon
 
 The Rex server is the only long-running process. What a Repowire daemon does today maps as follows:
 
-| Daemon job today | In t-rex |
+| Daemon job today | In rexmux |
 | --- | --- |
 | Hold mail for an agent that is not running | The spool on disk; delivered when the agent starts |
 | Wake an agent | The inbound adapter, started by the agent's own hook and exiting with it |
@@ -83,7 +83,7 @@ The daemon is where Repowire's hardest bugs have lived (delivery queues, replay,
 
 ### The human
 
-The human is not a peer process. Mail to `human` lands in a spool read by an Inbox tab, a block running `t-rex inbox --follow` in a session the human pins. It is visible on the phone because every Rex tab is. An agent that needs an answer reports `blocked` with kind `question` via OSC 7501, which Rex clients can surface. The human answers in the Inbox tab, which writes the reply into the agent's spool. A human typing into a pane is fine: the human is the one typing.
+The human is not a peer process. Mail to `human` lands in a spool read by an Inbox tab, a block running `rexmux inbox --follow` in a session the human pins. It is visible on the phone because every Rex tab is. An agent that needs an answer reports `blocked` with kind `question` via OSC 7501, which Rex clients can surface. The human answers in the Inbox tab, which writes the reply into the agent's spool. A human typing into a pane is fine: the human is the one typing.
 
 ## What disappears from Repowire
 
@@ -94,7 +94,7 @@ The daemon, the relay and its Cloudflare stack, the dashboard, the iOS app, the 
 1. **No Rex, no t-rex.** claude.ai and other remote MCP clients have no Rex block, so the relay's remote MCP has no equivalent here.
 2. **One adapter per runtime.** Waking an agent needs its harness's own input path (Claude's native session inbox, Codex App Server). Each new runtime needs an adapter; one without such a path gets mail only at the end of its turns.
 3. **Atomic cross-host writes.** Whether `rex cp` into a directory is atomic is unverified. If it is not, copy into `tmp/` and have the recipient's watcher rename complete files, which needs a completeness marker.
-4. **Agent detection.** Filtering `rex block ls` to agents relies on block labels or the program name in `process`. An OSC 7501 record from the agent's hook (app `t-rex`, id = address) would be explicit.
+4. **Agent detection.** Filtering `rex block ls` to agents relies on block labels or the program name in `process`. An OSC 7501 record from the agent's hook (app `rexmux`, id = address) would be explicit.
 5. **Ordering and duplicates.** ULIDs give per-sender order. A retried `rex cp` can deliver twice, so the recipient dedupes on `id`.
 6. **Depth of observability.** Repowire's delivery traces and the Wire view have no equivalent beyond the spool's own files and receipts.
 
@@ -104,4 +104,4 @@ In a Rex-only world, Repowire's core shrinks to mail: a spool, an outbound MCP s
 
 ## Next step, if pursued
 
-A 1 to 2 day prototype on one host: the spool, `t-rex mcp` with the five tools and the Claude Code inbound adapter, and two Claude Code agents in a throwaway Rex server mailing each other. Then cross-host through `rex cp`. The result decides between keeping Repowire's rex plug and replacing it with t-rex for Rex users.
+A 1 to 2 day prototype on one host: the spool, `rexmux mcp` with the five tools and the Claude Code inbound adapter, and two Claude Code agents in a throwaway Rex server mailing each other. Then cross-host through `rex cp`. The result decides between keeping Repowire's rex plug and replacing it with rexmux for Rex users.
