@@ -1,0 +1,28 @@
+version: 2
+project_name: rexmux
+
+builds:
+  - main: ./cmd/rexmux
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+  extra_files:
+    - glob: ./install.sh
+
+release:
+  prerelease: auto
+  extra_files:
+    - glob: ./install.sh
+
+changelog:
+  use: github-native
